@@ -1,6 +1,6 @@
 // Relève les chiffres (lecture seule), les chiffre avec le mot de passe, écrit site/data.enc.json.
 // Les journaux GitHub sont publics : ne jamais y écrire de chiffres, de noms ni de réponses d'API.
-import { webcrypto as wc } from 'node:crypto';
+import { webcrypto as wc, createSign } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -19,7 +19,7 @@ export async function chiffrer(objet, mdp) {
 }
 
 // Met les réponses brutes en forme. Aucun nom, e-mail ni adresse de client n'est gardé.
-export function resumer({ commandes, aTraiter, paniers, visites, france, heures, dims, produits, pubs }, config = {}, maintenant = new Date()) {
+export function resumer({ commandes, aTraiter, paniers, visites, france, heures, dims, produits, pubs, google }, config = {}, maintenant = new Date()) {
   const { _reglages: r = {}, ...fournisseurs } = config, ignorer = r.ignorerCommandes || [];
   const reel = o => !ignorer.includes(o.name) && !o.cancelledAt;
   const fr = new Map((france || []).map(x => [x.day, num(x.sessions)]));
@@ -47,7 +47,7 @@ export function resumer({ commandes, aTraiter, paniers, visites, france, heures,
     paniers: paniers?.filter(p => !p.completedAt).map(p => ({ date: p.createdAt, jour: jour(p.createdAt), total: argent(p.totalPriceSet), art: p.lineItems.nodes.map(l => `${l.quantity} × ${court(l.title)}`) })) ?? null,
     dims: dims ?? null,
     stocks: produits?.flatMap(p => p.variants.nodes.filter(v => v.inventoryItem?.tracked).map(v => ({ p: court(p.title), v: v.title === 'Default Title' ? '' : v.title, q: v.inventoryQuantity, alerte: v.inventoryQuantity <= (r.stockBas ?? 10) && !(r.ignorerStock || []).includes(v.sku) }))) ?? null,
-    pubs: pubs ?? null
+    pubs: pubs ?? null, google: google ?? null
   };
 }
 
@@ -108,6 +108,19 @@ async function principal() {
       return l;
     } catch { manque.push('pubs Meta'); console.log('Non disponible : pubs Meta'); return undefined; }
   };
+  // Search Console : clics et vues dans Google, en lecture seule, avec un compte de service.
+  const google = async () => {
+    if (!e.GOOGLE_COMPTE || !e.GOOGLE_SITE) return undefined;
+    try {
+      const k = JSON.parse(e.GOOGLE_COMPTE), t = Math.floor(Date.now() / 1000), b = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+      const corps = `${b({ alg: 'RS256', typ: 'JWT' })}.${b({ iss: k.client_email, scope: 'https://www.googleapis.com/auth/webmasters.readonly', aud: 'https://oauth2.googleapis.com/token', iat: t, exp: t + 600 })}`;
+      const preuve = corps + '.' + createSign('RSA-SHA256').update(corps).sign(k.private_key, 'base64url');
+      const { access_token: g } = await appel('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: preuve }) });
+      const demande = async (dimension, n, rowLimit) => (await appel(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(e.GOOGLE_SITE)}/searchAnalytics/query`, { method: 'POST', headers: { Authorization: 'Bearer ' + g, 'Content-Type': 'application/json' }, body: JSON.stringify({ startDate: moins(auj, n - 1), endDate: auj, dimensions: [dimension], rowLimit, dataState: 'all' }) })).rows || [];
+      const mots = async n => (await demande('query', n, 20)).map(x => ({ m: x.keys[0], clics: num(x.clicks), vues: num(x.impressions), pos: num(x.position) }));
+      return { jours: (await demande('date', 60, 100)).map(x => ({ j: x.keys[0], clics: num(x.clicks), vues: num(x.impressions), pos: num(x.position) })), mots: { 7: await mots(7), 30: await mots(30) } };
+    } catch { manque.push('Google'); console.log('Non disponible : Google'); return undefined; }
+  };
   const commandes = await toutes('commandes', 'orders', `created_at:>=${moins(auj, 59)}`, CMD, ',sortKey:CREATED_AT');
   const aTraiter = await toutes('commandes à traiter', 'orders', '(fulfillment_status:unfulfilled OR fulfillment_status:partial) financial_status:paid', CMD, ',sortKey:CREATED_AT');
   const paniers = await toutes('paniers abandonnés', 'abandonedCheckouts', `created_at:>=${moins(auj, 59)}`, 'createdAt completedAt totalPriceSet{shopMoney{amount}} lineItems(first:10){nodes{title quantity}}');
@@ -118,7 +131,7 @@ async function principal() {
   for (const [k, quand] of Object.entries(PERIODES)) dims[k] = await lire('détail des visites', '{' + Object.entries(DIMS).map(([n, c]) => `${n}:${rapport(`FROM sessions SHOW sessions GROUP BY ${c} ${quand} ORDER BY sessions DESC LIMIT 50`)}`).join(' ') + '}', d => Object.fromEntries(Object.entries(DIMS).map(([n, c]) => [n, lignes(d[n])?.map(x => [x[c] || '', num(x.sessions)]) ?? null]))) ?? null;
   const produits = await lire('stocks', '{products(first:50,query:"status:active"){nodes{title variants(first:50){nodes{sku title inventoryQuantity inventoryItem{tracked}}}}}}', d => d.products?.nodes);
   if (!commandes && !visites) throw new Error('Aucune donnée lue : le site garde le relevé précédent');
-  const d = resumer({ commandes, aTraiter, paniers, visites, france, heures, dims, produits, pubs: await pubs() }, config);
+  const d = resumer({ commandes, aTraiter, paniers, visites, france, heures, dims, produits, pubs: await pubs(), google: await google() }, config);
   d.manque = manque;
   d.bouton = e.JETON_BOUTON && e.DEPOT ? { jeton: e.JETON_BOUTON, depot: e.DEPOT } : null;
   writeFileSync('site/data.enc.json', JSON.stringify(await chiffrer(d, e.MOT_DE_PASSE)));
