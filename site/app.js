@@ -1,4 +1,4 @@
-import { periode, parPub, actions, produits, div } from './calcul.js';
+import { periode, parPub, actions, produits, div, google } from './calcul.js';
 import { mini, colonnes } from './graph.js';
 const $ = i => document.getElementById(i);
 const nf = (o = {}) => new Intl.NumberFormat('fr-FR', o), N = nf(), N1 = nf({ maximumFractionDigits: 1 }), N2 = nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -103,6 +103,11 @@ function afficher() {
     const nom = el('div', null, '', document.createTextNode(x.nom), el('small', `Clic ${ou(x.cpc, eur)} · ${ou(x.ctr, pct)} · ${nb(x.panier)} panier${x.panier > 1 ? 's' : ''}`, 'mob'), el('div', null, 'mob', etiquette(x.verdict)));
     return [nom, etiquette(x.verdict), eur(x.dep), ou(x.cpc, eur), ou(x.ctr, pct), nb(x.panier), nb(x.achat), ou(x.roas, v => N2.format(v))];
   }), 10)) : el('p', d.manque?.includes('pubs Meta') ? 'Non disponible sur ce relevé.' : 'Meta pas encore relié.', 'vide')));
+  const G = google(d, choix), chiffre = (nom, val, ec) => el('div', null, '', el('h3', nom), el('div', null, 'val', el('strong', val)), ec);
+  const recherche = carte('Recherches Google', G ? `${G.p} jours, jusqu'au ${G.fin.slice(8)}/${G.fin.slice(5, 7)}` : '', ...(G ? [
+    el('div', null, 'trois', chiffre('Clics', nb(G.cur.clics), ecart(G.cur.clics, G.prec.clics, `les ${G.p} jours d'avant`, 'nb')), chiffre('Vues dans Google', nb(G.cur.vues), ecart(G.cur.vues, G.prec.vues, `les ${G.p} jours d'avant`, 'nb')), chiffre('Position moyenne', ou(G.cur.pos, v => N1.format(v)), el('p', '1 = tout en haut', 'ecart'))),
+    liste(G.mots, 'Aucune recherche relevée sur la période.', l => tableau(['Recherche tapée', '>Clics', '>Vues', '*>Position'], l.map(x => [x.m, nb(x.clics), nb(x.vues), N1.format(x.pos)]), 6))
+  ] : [el('p', d.manque?.includes('Google') ? 'Non disponible sur ce relevé.' : 'Google pas encore relié.', 'vide')]));
   const jours = new Set(P.cmd?.map(o => o.n));
   const cmds = d.commandes?.filter(o => jours.has(o.n) || (!PAY[o.paiement] || ['PENDING', 'VOIDED', 'EXPIRED'].includes(o.paiement)) && dansPeriode(o.jour, d.auj)).sort((x, y) => y.date.localeCompare(x.date)) ?? null;
   const commandes = id('commandes', carte('Dernières commandes', '', liste(cmds, 'Aucune commande sur la période.', l => tableau(['Commande', '*Articles', 'État', '>Montant'], l.map(o => { const art = o.art.map(x => `${x.q} × ${x.p}${x.v ? ' (' + x.v + ')' : ''}`).join(', '); return [[o.n, quand(o.date), art], art, el('div', null, '', etiquette(PAY[o.paiement] || ['neutre', o.paiement]), el('small', ENV[o.envoi] || o.envoi)), eur(o.total)]; })))));
@@ -111,7 +116,7 @@ function afficher() {
   const D = d.dims?.[choix], dim = (t, k, noms) => carte(t, '', liste(D?.[k]?.filter(x => x[1]), 'Aucune visite sur la période.', l => barres(l, noms)));
   const ts = [...(d.stocks || [])].sort((x, y) => x.q - y.q), stocks = id('stocks', carte('Stocks', 'Produits en vente', liste(d.stocks && ts, 'Aucun produit suivi.', l => tableau(['Produit', '>Reste'], l.map(x => [x.alerte ? el('div', null, '', document.createTextNode(x.p), x.v && el('small', x.v), el('div', null, '', etiquette(['attention', 'Stock bas']))) : [x.p, x.v], nb(x.q)]), 6))));
   C.replaceChildren(faire, hero, tuiles, el('div', null, 'g2 g-visites', visites, carte('Du clic à l’achat', '', c.etapes ? entonnoir(c.etapes) : el('p', 'Non disponible sur ce relevé.', 'vide'))),
-    achats, pubs, el('div', null, 'g2', commandes, el('div', null, 'pile', top, paniers)), el('div', null, 'g4', dim("D'où viennent les visites", 'sources', SOURCES), dim('Pays', 'pays', PAYS), dim('Appareils', 'appareils', APP), dim("Pages d'arrivée", 'pages', { '/': 'Accueil' })), stocks,
+    achats, pubs, recherche, el('div', null, 'g2', commandes, el('div', null, 'pile', top, paniers)), el('div', null, 'g4', dim("D'où viennent les visites", 'sources', SOURCES), dim('Pays', 'pays', PAYS), dim('Appareils', 'appareils', APP), dim("Pages d'arrivée", 'pages', { '/': 'Accueil' })), stocks,
     el('p', `Écarts calculés contre ${P.contre}. Chiffres en lecture seule.`, 'pied'));
 }
 const dansPeriode = (j, auj) => { const e = (Date.parse(auj) - Date.parse(j)) / 864e5; return e >= 0 && e < choix; };

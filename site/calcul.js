@@ -65,7 +65,7 @@ export function parPub(pubs, r) {
 function verdict(a, r) {
   const roas = div(a.ca, a.dep), cpc = div(a.dep, a.clics);
   if (!a.dep) return ['neutre', 'Pas diffusée'];
-  if (r.coupe != null && !a.achat && a.dep >= r.coupe) return ['mal', 'À couper'];
+  if (r.coupe != null && !a.achat && a.dep >= r.coupe) return ['mal', 'À revoir'];
   if (r.equilibre != null && roas >= r.equilibre + 1) return ['bien', 'Rentable'];
   if (r.equilibre != null && roas >= r.equilibre) return ['neutre', "À l'équilibre"];
   if (r.coupe != null && !a.achat && a.dep < r.coupe / 2) return ['neutre', 'Trop tôt'];
@@ -83,8 +83,8 @@ export function actions(d, maintenant = Date.now()) {
   if (q) l.push(['mal', `${q} article${s(q)} à acheter`, `Pour ${d.aTraiter.length} commande${s(d.aTraiter.length)} à expédier`, 'achats']);
   const tard = (d.aTraiter || []).filter(o => maintenant - Date.parse(o.date) > 48 * H);
   if (tard.length) l.push(['mal', `${tard.length} commande${s(tard.length)} en attente depuis plus de 2 jours`, tard.map(o => o.n).join(', '), 'commandes']);
-  const couper = parPub(d.pubs, d.reglages).filter(a => a.verdict[1] === 'À couper');
-  if (couper.length) l.push(['mal', `${couper.length} pub${s(couper.length)} sans achat à couper`, couper.map(a => a.nom).join(', '), 'pubs']);
+  const couper = parPub(d.pubs, d.reglages).filter(a => a.verdict[1] === 'À revoir');
+  if (couper.length) l.push(['mal', `${couper.length} pub${s(couper.length)} sans achat à revoir`, couper.map(a => a.nom).join(', '), 'pubs']);
   const bas = (d.stocks || []).filter(x => x.alerte);
   if (bas.length) l.push(['attention', `${bas.length} stock${s(bas.length)} bas`, bas.map(x => `${x.p}${x.v ? ' ' + x.v : ''} (${x.q})`).join(', '), 'stocks']);
   return l;
@@ -94,4 +94,15 @@ export function produits(cmd) {
   const m = new Map();
   for (const o of cmd || []) for (const a of o.art) { const x = m.get(a.p) || { p: a.p, q: 0, ca: 0 }; x.q += a.q; x.ca += a.ca; m.set(a.p, x); }
   return [...m.values()].sort((a, b) => b.ca - a.ca || b.q - a.q);
+}
+
+// Google publie ses chiffres avec environ 2 jours de retard : on compte à partir du dernier jour connu, et « Aujourd'hui » montre 7 jours.
+export function google(d, n) {
+  if (!d.google) return null;
+  const p = n === 30 ? 30 : 7, fin = d.google.jours.reduce((a, x) => x.j > a ? x.j : a, '') || recule(d.auj, 2);
+  const t = debut => {
+    const S = new Set(Array.from({ length: p }, (_, i) => recule(fin, debut + i))), l = d.google.jours.filter(x => S.has(x.j)), vues = som(l, 'vues');
+    return { clics: som(l, 'clics'), vues, pos: vues ? l.reduce((a, x) => a + x.pos * x.vues, 0) / vues : null };
+  };
+  return { p, fin, cur: t(0), prec: t(p), mots: d.google.mots?.[p] ?? null };
 }
