@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self';img-src 'self';connect-src 'self' https://api.github.com;base-uri 'none';form-action 'none'">
+<title>Tableau de bord</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<form id="porte" class="porte carte">
+  <img src="favicon.svg" alt="" width="44" height="44">
+  <h1>Tableau de bord</h1>
+  <label for="mdp">Mot de passe</label>
+  <input id="mdp" type="password" autocomplete="current-password" required>
+  <button type="submit" class="plein">Ouvrir</button>
+  <p id="err" role="alert"></p>
+</form>
+<div id="app" hidden>
+  <header class="haut"><div class="large">
+    <img src="favicon.svg" alt="" width="36" height="36">
+    <div class="titre"><h1>Tableau de bord</h1><p id="quand"></p></div>
+    <button id="maj" type="button" class="plein">Actualiser</button>
+    <button id="sortir" type="button" class="discret">Fermer</button>
+  </div></header>
+  <div class="barre"><div class="large">
+    <div id="periodes" class="periodes" role="group" aria-label="Période">
+      <button type="button" data-p="1">Aujourd'hui</button><button type="button" data-p="7">7 jours</button><button type="button" data-p="30">30 jours</button>
+    </div>
+    <p id="etat" role="status"></p>
+  </div></div>
+  <main id="corps" class="large"></main>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
