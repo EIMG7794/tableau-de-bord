@@ -1,0 +1,45 @@
+name: Actualiser
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  actualiser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node releve.mjs
+        env:
+          MOT_DE_PASSE: ${{ secrets.MOT_DE_PASSE }}
+          SHOPIFY_BOUTIQUE: ${{ secrets.SHOPIFY_BOUTIQUE }}
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          FOURNISSEURS: ${{ secrets.FOURNISSEURS }}
+          META_COMPTE: ${{ secrets.META_COMPTE }}
+          META_JETON: ${{ secrets.META_JETON }}
+          GOOGLE_COMPTE: ${{ secrets.GOOGLE_COMPTE }}
+          GOOGLE_SITE: ${{ secrets.GOOGLE_SITE }}
+          JETON_BOUTON: ${{ secrets.JETON_BOUTON }}
+          DEPOT: ${{ github.repository }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v4
