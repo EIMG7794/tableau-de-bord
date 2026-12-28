@@ -14,7 +14,9 @@ button.discret{color:var(--encre2);padding:0 10px}button.discret:hover{color:var
 .carte{background:var(--carte);border-radius:16px;box-shadow:var(--ombre);min-width:0}
 .porte{display:grid;gap:10px;margin:16vh auto 0;padding:28px 24px 16px;width:calc(100% - 32px);max-width:360px}
 .porte h1{font-size:21px;margin-bottom:10px}
-.porte input{font:inherit;font-size:16px;height:46px;padding:0 14px;border:1px solid var(--base);border-radius:10px;background:var(--fond);color:inherit;width:100%}
+.porte .garder{display:flex;align-items:center;gap:10px;min-height:44px}
+.porte .garder input{width:20px;height:20px;margin:0;flex:none;accent-color:#B5622B}
+.porte input:not([type=checkbox]){font:inherit;font-size:16px;height:46px;padding:0 14px;border:1px solid var(--base);border-radius:10px;background:var(--fond);color:inherit;width:100%}
 #err{color:var(--moins);min-height:1.45em}
 .large{width:100%;max-width:1240px;margin:0 auto}
 .haut{background:var(--carte)}.haut .large{display:flex;align-items:center;gap:10px}

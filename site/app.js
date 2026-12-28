@@ -9,13 +9,24 @@ const quand = d => new Date(d).toLocaleString('fr-FR', { timeZone: 'Europe/Paris
 // Tout passe par textContent : aucun texte venu de la boutique n'est lu comme du code.
 const el = (t, txt, cls, ...enfants) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (cls) e.className = cls; e.append(...enfants.filter(Boolean)); return e; };
 const oct = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-let mdp = '', donnees = null, iv = '', choix = 7, minuteur;
+let base = null, donnees = null, iv = '', choix = 7, minuteur;
+
+// Mémoire de l'appareil : on garde une clé que le navigateur refuse de montrer, jamais le mot de passe écrit.
+// memoire() lit la clé, memoire(cle) l'enregistre, memoire(null) l'oublie.
+const memoire = cle => new Promise((bon, rate) => {
+  const o = indexedDB.open('tableau-de-bord', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('acces'); o.onerror = () => rate(o.error);
+  o.onsuccess = () => {
+    const t = o.result.transaction('acces', cle === undefined ? 'readonly' : 'readwrite'), m = t.objectStore('acces');
+    const r = cle === undefined ? m.get('cle') : cle ? m.put(cle, 'cle') : m.delete('cle');
+    t.oncomplete = () => { o.result.close(); bon(cle === undefined ? r.result : undefined); }; t.onerror = t.onabort = () => { o.result.close(); rate(t.error); };
+  };
+});
 
 async function lire() {
   let r; try { r = await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' }); } catch { throw new Error('reseau'); }
   if (!r.ok) throw new Error('absent');
   const p = await r.json(); if (donnees && p.iv === iv) return donnees;
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(mdp), 'PBKDF2', false, ['deriveKey']);
   const cle = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: oct(p.sel), iterations: p.tours }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: oct(p.iv) }, cle, oct(p.c))));
   iv = p.iv; return d;
@@ -136,17 +147,30 @@ async function actualiser() {
   } catch { e.textContent = 'Actualisation impossible. Les chiffres affichés sont ceux du dernier relevé.'; }
   finally { b.disabled = false; $('corps').classList.remove('charge'); }
 }
+async function ouvrir() {
+  const d = await lire(); $('mdp').value = ''; $('porte').hidden = true; $('app').hidden = false; recevoir(d);
+  minuteur = setInterval(async () => { fraicheur(); try { recevoir(await lire()); } catch {} }, 3e5);
+}
+const probleme = x => x.message === 'absent' ? 'Aucun relevé en ligne pour le moment.' : x.message === 'reseau' ? 'Connexion impossible. Vérifie internet.' : "Le relevé n'a pas pu être affiché.";
 $('porte').addEventListener('submit', async ev => {
-  ev.preventDefault(); const b = ev.target.querySelector('button'); mdp = $('mdp').value; b.disabled = true; b.textContent = 'Ouverture…'; $('err').textContent = '';
+  ev.preventDefault(); const b = ev.target.querySelector('button'); b.disabled = true; b.textContent = 'Ouverture…'; $('err').textContent = '';
   try {
-    const d = await lire(); $('mdp').value = ''; $('porte').hidden = true; $('app').hidden = false; recevoir(d);
-    minuteur = setInterval(async () => { fraicheur(); try { recevoir(await lire()); } catch {} }, 3e5);
+    base = await crypto.subtle.importKey('raw', new TextEncoder().encode($('mdp').value), 'PBKDF2', false, ['deriveKey']);
+    await ouvrir(); await memoire($('garder').checked ? base : null).catch(() => {});
   } catch (x) {
-    if (x.name === 'OperationError') { mdp = ''; $('err').textContent = 'Mot de passe incorrect.'; }
-    else $('err').textContent = x.message === 'absent' ? 'Aucun relevé en ligne pour le moment.' : x.message === 'reseau' ? 'Connexion impossible. Vérifie internet.' : "Le relevé n'a pas pu être affiché.";
+    base = null; $('err').textContent = x.name === 'OperationError' ? 'Mot de passe incorrect.' : probleme(x);
   }
   b.disabled = false; b.textContent = 'Ouvrir';
 });
+// Appareil déjà connu : on ouvre sans redemander le mot de passe.
+(async () => {
+  try { base = await memoire(); } catch {}
+  if (!base) { $('porte').hidden = false; return; }
+  try { await ouvrir(); } catch (x) {
+    if (x.name === 'OperationError') { await memoire(null).catch(() => {}); $('err').textContent = 'Le mot de passe a changé. Tape le nouveau.'; } else $('err').textContent = probleme(x) + ' Recharge la page pour réessayer.';
+    base = null; $('porte').hidden = false;
+  }
+})();
 $('periodes').addEventListener('click', e => { const p = +e.target.dataset?.p; if (p && p !== choix) { choix = p; afficher(); } });
 $('maj').addEventListener('click', actualiser);
-$('sortir').addEventListener('click', () => { clearInterval(minuteur); mdp = ''; donnees = null; location.reload(); });
+$('sortir').addEventListener('click', async () => { clearInterval(minuteur); base = donnees = null; await memoire(null).catch(() => {}); location.reload(); });

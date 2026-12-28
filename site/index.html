@@ -12,11 +12,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<form id="porte" class="porte carte">
+<form id="porte" class="porte carte" hidden>
   <img src="favicon.svg" alt="" width="44" height="44">
   <h1>Tableau de bord</h1>
   <label for="mdp">Mot de passe</label>
   <input id="mdp" type="password" autocomplete="current-password" required>
+  <label class="garder"><input id="garder" type="checkbox" checked> Se souvenir de moi sur cet appareil</label>
   <button type="submit" class="plein">Ouvrir</button>
   <p id="err" role="alert"></p>
 </form>
@@ -25,7 +26,7 @@
     <img src="favicon.svg" alt="" width="36" height="36">
     <div class="titre"><h1>Tableau de bord</h1><p id="quand"></p></div>
     <button id="maj" type="button" class="plein">Actualiser</button>
-    <button id="sortir" type="button" class="discret">Fermer</button>
+    <button id="sortir" type="button" class="discret">Quitter</button>
   </div></header>
   <div class="barre"><div class="large">
     <div id="periodes" class="periodes" role="group" aria-label="Période">
